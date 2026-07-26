@@ -40,10 +40,10 @@ export const TONE_CONFIG = {
   defaultTone: 'normal',
   // Prompt dalam bahasa Inggris: model LaMini-Flan-T5 hanya kuat di konteks bahasa Inggris.
   promptStyles: {
-    normal: 'Write two sentences of a surprising fun fact about the vegetable "{name}". Be informative and easy to understand.',
-    funny: 'Write two sentences of a funny and playful fun fact about the vegetable "{name}". Add light humor and a joke.',
-    professional: 'Write two sentences of a scientific fun fact about the vegetable "{name}". Use a formal tone and mention its nutrients or botany.',
-    casual: 'Write two sentences of a casual fun fact about the vegetable "{name}", as if you are chatting with a friend.'
+    normal: 'Write a surprising fun fact about the vegetable "{name}" with one sentence. Be informative and easy to understand.',
+    funny: 'Write a funny and playful fun fact about the vegetable "{name}" with one sentence. Add light humor.',
+    professional: 'Write a scientific fun fact about the vegetable "{name}" with one sentence. Use a formal tone and mention its nutrients or botany.',
+    casual: 'Write a casual fun fact about the vegetable "{name}" with one sentence, as if you are chatting with a friend.'
   }
 };
 

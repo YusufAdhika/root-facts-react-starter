@@ -15,6 +15,7 @@ function App() {
   const isRunningRef = useRef(false);
   const servicesRef = useRef(null);
   const initializedRef = useRef(false);
+  const sessionIdRef = useRef(0);
   const [currentTone, setCurrentTone] = useState(TONE_CONFIG.defaultTone);
   const [isCopied, setIsCopied] = useState(false);
 
@@ -57,21 +58,33 @@ function App() {
     };
   }, [actions]);
 
-  const startDetectionLoop = useCallback(() => {
+  // Menghentikan kamera & loop deteksi. invalidateSession memutus fun fact yang masih diproses
+  // agar tidak menimpa scan berikutnya; dipakai saat pengguna menekan Stop secara manual.
+  const stopScanning = useCallback(({ resetResults = false, invalidateSession = false } = {}) => {
+    const { camera } = servicesRef.current;
+    isRunningRef.current = false;
+    detectionCleanupRef.current?.();
+    detectionCleanupRef.current = null;
+    camera.stopCamera();
+    actions.setRunning(false);
+    if (invalidateSession) sessionIdRef.current += 1;
+    if (resetResults) actions.resetResults();
+  }, [actions]);
+
+  const startDetectionLoop = useCallback((sessionId) => {
     const { detector, camera, generator } = servicesRef.current;
     let timerId = null;
-    let lastLabel = null;
 
     const requestFunFact = (vegetableName) => {
       actions.setFunFactData(null);
       generator
         .generateFacts(vegetableName)
         .then((fact) => {
-          if (isRunningRef.current) actions.setFunFactData(fact ?? 'error');
+          if (sessionIdRef.current === sessionId) actions.setFunFactData(fact ?? 'error');
         })
         .catch((error) => {
           logError('Gagal menghasilkan fun fact', error);
-          if (isRunningRef.current) actions.setFunFactData('error');
+          if (sessionIdRef.current === sessionId) actions.setFunFactData('error');
         });
     };
 
@@ -83,15 +96,14 @@ function App() {
           const frame = camera.captureFrame(detector.config.imageSize);
           const result = frame ? await detector.predict(frame) : null;
 
-          // Prediksi berjalan async: pindai ulang flag agar hasil yang telat tidak menimpa hasil reset.
           if (isRunningRef.current && isValidDetection(result)) {
             actions.setDetectionResult(result);
             actions.setAppState('result');
-
-            if (result.className !== lastLabel) {
-              lastLabel = result.className;
-              requestFunFact(result.className);
-            }
+            requestFunFact(result.className);
+            // Berhenti setelah satu deteksi valid: kamera dimatikan agar objek baru tidak
+            // memicu generate ulang sebelum fun fact sebelumnya sempat terbaca pengguna.
+            stopScanning();
+            return;
           }
         }
       } catch (error) {
@@ -108,18 +120,13 @@ function App() {
     return () => {
       clearTimeout(timerId);
     };
-  }, [actions]);
+  }, [actions, stopScanning]);
 
   const handleToggleCamera = useCallback(async () => {
     const { camera } = servicesRef.current;
 
     if (isRunningRef.current) {
-      isRunningRef.current = false;
-      detectionCleanupRef.current?.();
-      detectionCleanupRef.current = null;
-      camera.stopCamera();
-      actions.setRunning(false);
-      actions.resetResults();
+      stopScanning({ resetResults: true, invalidateSession: true });
       return;
     }
 
@@ -129,14 +136,15 @@ function App() {
       isRunningRef.current = true;
       actions.setRunning(true);
       actions.setAppState('analyzing');
-      detectionCleanupRef.current = startDetectionLoop();
+      sessionIdRef.current += 1;
+      detectionCleanupRef.current = startDetectionLoop(sessionIdRef.current);
     } catch (error) {
       logError('Kamera gagal dimulai', error);
       isRunningRef.current = false;
       actions.setRunning(false);
       actions.setError(getCameraErrorMessage(error));
     }
-  }, [actions, startDetectionLoop]);
+  }, [actions, startDetectionLoop, stopScanning]);
 
   const handleToneChange = useCallback(
     (tone) => {
